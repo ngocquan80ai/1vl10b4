@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bài 4: Độ dịch chuyển và quãng đường đi được</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .drag-item { cursor: grab; }
+        .drag-item:active { cursor: grabbing; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Toast Animation */
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translate(-50%, -10px); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div id="app" class="max-w-6xl mx-auto p-4 flex flex-col h-screen overflow-hidden relative">
+        
+        <transition name="fade">
+            <div v-if="toast.show" 
+                 class="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-lg shadow-xl text-white font-bold"
+                 :class="toast.isError ? 'bg-red-600' : 'bg-green-600'">
+                {{ toast.message }}
+            </div>
+        </transition>
+
+        <header class="bg-blue-700 text-white p-4 rounded-t-lg shadow-md flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">VẬT LÍ 10 - BÀI 4</h1>
+                <p class="text-sm opacity-90">Độ dịch chuyển và quãng đường đi được</p>
+            </div>
+            <div class="hidden md:block font-semibold">
+                Chương II: Động học
+            </div>
+        </header>
+
+        <nav class="bg-white shadow-md flex overflow-x-auto no-scrollbar rounded-b-lg mb-4">
+            <button v-for="(tab, index) in tabs" :key="index" 
+                @click="changeTab(index + 1)"
+                class="flex-1 py-3 px-4 font-semibold text-center border-b-4 transition-colors whitespace-nowrap"
+                :class="activeTab === index + 1 ? 'border-blue-600 text-blue-600 bg-blue-50' : 'border-transparent text-gray-600 hover:bg-gray-100'">
+                {{ tab }}
+            </button>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto bg-white rounded-lg shadow-md p-6 no-scrollbar relative">
+            
+            <div v-show="activeTab === 1" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">🕹️ Hoạt động: Phân biệt Đại lượng</h2>
+                <p class="italic text-gray-600 mb-4">Kéo các thẻ thuộc tính bên dưới thả vào đúng cột "Quãng đường ($s$)" hoặc "Độ dịch chuyển ($\\vec{d}$)".</p>
+                
+                <div class="mb-6 p-4 bg-gray-50 rounded-lg min-h-[120px] flex flex-wrap gap-2 border-2 border-dashed border-gray-300"
+                     @dragover.prevent @drop="drop('source')">
+                    <div v-for="item in sourceList" :key="item.id"
+                         draggable="true" @dragstart="dragStart(item, 'source')"
+                         class="drag-item bg-white border border-gray-300 shadow-sm px-3 py-2 rounded text-sm w-[calc(50%-0.5rem)] md:w-[calc(25%-0.5rem)] text-center font-medium hover:border-blue-400">
+                        <span v-html="item.text"></span>
+                    </div>
+                    <div v-if="sourceList.length === 0" class="w-full text-center text-green-600 font-bold italic py-4">
+                        🎉 Chúc mừng! Bạn đã phân loại chính xác các thuộc tính!
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row gap-6 flex-1">
+                    <div class="flex-1 bg-orange-50 rounded-lg p-4 border-2 border-orange-300 flex flex-col"
+                         @dragover.prevent @drop="drop('distance')">
+                        <h3 class="text-center font-bold text-orange-700 mb-4 text-lg">
+                            QUÃNG ĐƯỜNG ($s$)
+                        </h3>
+                        <div class="flex-1 flex flex-col gap-2 min-h-[200px]">
+                            <div v-for="item in distanceList" :key="item.id"
+                                 draggable="true" @dragstart="dragStart(item, 'distance')"
+                                 class="drag-item bg-white border-l-4 border-orange-500 shadow-sm p-3 rounded text-sm font-medium">
+                                <span v-html="item.text"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex-1 bg-blue-50 rounded-lg p-4 border-2 border-blue-300 flex flex-col"
+                         @dragover.prevent @drop="drop('displacement')">
+                        <h3 class="text-center font-bold text-blue-700 mb-4 text-lg">
+                            ĐỘ DỊCH CHUYỂN ($\\vec{d}$)
+                        </h3>
+                        <div class="flex-1 flex flex-col gap-2 min-h-[200px]">
+                            <div v-for="item in displacementList" :key="item.id"
+                                 draggable="true" @dragstart="dragStart(item, 'displacement')"
+                                 class="drag-item bg-white border-l-4 border-blue-500 shadow-sm p-3 rounded text-sm font-medium">
+                                <span v-html="item.text"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 2">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">📚 Hệ thống kiến thức trọng tâm</h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div class="bg-orange-50 border-t-4 border-orange-500 p-5 rounded-b-lg shadow-sm">
+                        <h3 class="font-bold text-orange-800 text-lg mb-3">I. Quãng đường đi được ($s$)</h3>
+                        <ul class="list-disc ml-5 space-y-2 text-sm text-gray-700">
+                            <li>Là đại lượng <strong>vô hướng</strong>.</li>
+                            <li>Đặc trưng cho <strong>chiều dài thực tế</strong> của quỹ đạo chuyển động mà vật đã đi qua.</li>
+                            <li>Luôn có giá trị không âm: $s \ge 0$.</li>
+                            <li>Phụ thuộc vào hình dạng quỹ đạo.</li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-blue-50 border-t-4 border-blue-500 p-5 rounded-b-lg shadow-sm">
+                        <h3 class="font-bold text-blue-800 text-lg mb-3">II. Độ dịch chuyển ($\\vec{d}$)</h3>
+                        <ul class="list-disc ml-5 space-y-2 text-sm text-gray-700">
+                            <li>Là đại lượng <strong>vectơ</strong>.</li>
+                            <li>Được biểu diễn bằng một mũi tên nối thẳng từ <strong>vị trí điểm đầu</strong> đến <strong>vị trí điểm cuối</strong>.</li>
+                            <li>Cho biết <strong>khoảng cách ngắn nhất</strong> (độ lớn) và <strong>hướng</strong> thay đổi vị trí.</li>
+                            <li>Có thể mang giá trị dương, âm hoặc bằng $0$.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="bg-green-50 border border-green-300 p-5 rounded-lg shadow-sm text-center">
+                    <h3 class="font-bold text-green-800 text-lg mb-3">III. So sánh $s$ và $\vec{d}$</h3>
+                    <div class="flex flex-col md:flex-row justify-center gap-8 text-sm text-gray-800">
+                        <div class="bg-white p-4 rounded border border-green-200 flex-1">
+                            <p class="font-bold text-lg mb-2 text-green-700">$s = |\vec{d}|$</p>
+                            <p>Khi vật chuyển động <strong>thẳng</strong> và <strong>không đổi chiều</strong>.</p>
+                        </div>
+                        <div class="bg-white p-4 rounded border border-red-200 flex-1">
+                            <p class="font-bold text-lg mb-2 text-red-600">$s > |\vec{d}|$</p>
+                            <p>Khi vật chuyển động <strong>cong</strong> hoặc chuyển động thẳng nhưng có <strong>đổi chiều</strong> quay lại.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 3" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">🔬 Mô phỏng Hệ toạ độ Oxy</h2>
+                
+                <p class="text-sm text-gray-600 mb-4">Một người xuất phát từ gốc toạ độ $O(0,0)$. Hãy kéo thanh trượt để điều khiển người đó đi về hướng Đông (trục x) sau đó rẽ sang hướng Bắc (trục y). Quan sát sự khác biệt giữa $s$ và $d$.</p>
+
+                <div class="bg-gray-50 p-4 rounded-lg mb-4 flex flex-col md:flex-row gap-6 items-center border border-gray-200">
+                    <div class="flex-1 w-full space-y-4">
+                        <div>
+                            <label class="block font-bold text-sm mb-1">Chặng 1: Đi về hướng Đông (Trục x)</label>
+                            <input type="range" v-model="posX" min="0" max="10" step="0.5" class="w-full cursor-pointer accent-orange-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-sm mb-1">Chặng 2: Rẽ hướng Bắc (Trục y)</label>
+                            <input type="range" v-model="posY" min="0" max="10" step="0.5" class="w-full cursor-pointer accent-orange-500">
+                        </div>
+                    </div>
+                    
+                    <div class="w-full md:w-5/12 bg-white border border-gray-300 p-4 rounded-lg shadow-inner flex flex-col gap-3">
+                        <div class="flex justify-between items-center border-b pb-2">
+                            <span class="font-semibold text-orange-600">Quãng đường (s):</span>
+                            <span class="text-xl font-bold text-orange-600">{{ distanceValue }} <span class="text-sm">km</span></span>
+                        </div>
+                        <div class="flex justify-between items-center border-b pb-2">
+                            <span class="font-semibold text-blue-600">Độ dịch chuyển (d):</span>
+                            <span class="text-xl font-bold text-blue-600">{{ displacementValue }} <span class="text-sm">km</span></span>
+                        </div>
+                        <div class="text-center text-sm font-bold mt-1" :class="distanceValue > displacementValue ? 'text-red-500' : 'text-green-600'">
+                            {{ distanceValue > displacementValue ? 's > d (Quỹ đạo gấp khúc)' : 's = d (Chưa đổi hướng)' }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 relative min-h-[350px]">
+                    <canvas id="oxyChart"></canvas>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 4">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">📝 Trắc nghiệm Phản hồi sâu</h2>
+                
+                <div class="space-y-6">
+                    <div v-for="(q, qIndex) in questions" :key="q.id" class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="font-bold text-gray-800 mb-3">Câu {{ qIndex + 1 }}: <span v-html="q.text"></span></p>
+                        
+                        <div class="flex flex-col gap-2">
+                            <button v-for="(opt, oIndex) in q.options" :key="oIndex"
+                                @click="selectOption(q.id, oIndex)"
+                                class="text-left px-4 py-3 border rounded-md transition-all duration-200"
+                                :class="getOptionClass(q, oIndex)">
+                                <span v-html="opt.text"></span>
+                            </button>
+                        </div>
+                        
+                        <div v-if="q.selected !== null" 
+                             class="mt-3 p-4 rounded-md text-sm border font-medium leading-relaxed"
+                             :class="q.options[q.selected].isCorrect ? 'bg-green-100 border-green-400 text-green-800' : 'bg-red-100 border-red-400 text-red-900'">
+                            💡 <strong>Giải thích:</strong> <span v-html="q.options[q.selected].feedback"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
+
+        createApp({
+            setup() {
+                const tabs = ['1. Khởi động', '2. Lý thuyết', '3. Mô phỏng', '4. Trắc nghiệm'];
+                const activeTab = ref(1);
+                let chartInstance = null;
+
+                // --- HÀM RENDER MATHJAX AN TOÀN ---
+                const triggerMathJax = () => {
+                    nextTick(() => {
+                        if (window.MathJax && MathJax.typesetClear) {
+                            MathJax.typesetClear();
+                            MathJax.typesetPromise().catch((err) => console.log(err.message));
+                        }
+                    });
+                };
+
+                const changeTab = (tabIndex) => {
+                    activeTab.value = tabIndex;
+                    triggerMathJax();
+                    if (tabIndex === 3 && chartInstance) {
+                        updateChart();
+                    }
+                };
+
+                // --- TAB 1: KÉO THẢ CÓ ĐIỀU KIỆN ---
+                const draggedItem = ref(null);
+                const toast = ref({ show: false, message: '', isError: false });
+                let toastTimer = null;
+
+                const showToast = (msg, isError = false) => {
+                    toast.value = { show: true, message: msg, isError };
+                    if (toastTimer) clearTimeout(toastTimer);
+                    toastTimer = setTimeout(() => { toast.value.show = false; }, 2500);
+                };
+
+                // Dùng nhiều backslash (\\\\) để escape LaTeX trong chuỗi JS
+                const sourceList = ref([
+                    { id: 1, text: 'Là đại lượng vô hướng.', type: 'distance' },
+                    { id: 2, text: 'Luôn có giá trị dương (hoặc bằng $0$).', type: 'distance' },
+                    { id: 3, text: 'Phụ thuộc vào hình dạng quỹ đạo chuyển động.', type: 'distance' },
+                    { id: 4, text: 'Cho biết chiều dài thực tế mà vật đã đi qua.', type: 'distance' },
+                    { id: 5, text: 'Là đại lượng vectơ.', type: 'displacement' },
+                    { id: 6, text: 'Có thể mang giá trị dương, âm hoặc bằng $0$.', type: 'displacement' },
+                    { id: 7, text: 'Chỉ phụ thuộc vào vị trí điểm đầu và điểm cuối.', type: 'displacement' },
+                    { id: 8, text: 'Cho biết khoảng cách ngắn nhất và hướng thay đổi vị trí.', type: 'displacement' }
+                ].sort(() => Math.random() - 0.5));
+                
+                const distanceList = ref([]);
+                const displacementList = ref([]);
+
+                const dragStart = (item, source) => { draggedItem.value = { item, source }; };
+                
+                const drop = (target) => {
+                    if (!draggedItem.value) return;
+                    const { item, source } = draggedItem.value;
+                    
+                    // Logic Kiểm tra đúng sai
+                    if (target === 'distance' && item.type !== 'distance') {
+                        showToast('❌ Sai rồi! Đây là thuộc tính của Độ dịch chuyển.', true);
+                        draggedItem.value = null; return;
+                    }
+                    if (target === 'displacement' && item.type !== 'displacement') {
+                        showToast('❌ Sai rồi! Đây là thuộc tính của Quãng đường.', true);
+                        draggedItem.value = null; return;
+                    }
+
+                    if (target !== 'source') showToast('✅ Chính xác!', false);
+                    
+                    // Chuyển mảng
+                    if (source === 'source') sourceList.value = sourceList.value.filter(i => i.id !== item.id);
+                    if (source === 'distance') distanceList.value = distanceList.value.filter(i => i.id !== item.id);
+                    if (source === 'displacement') displacementList.value = displacementList.value.filter(i => i.id !== item.id);
+                    
+                    if (target === 'distance') distanceList.value.push(item);
+                    if (target === 'displacement') displacementList.value.push(item);
+                    if (target === 'source') sourceList.value.push(item);
+                    
+                    draggedItem.value = null;
+                    triggerMathJax(); // Render lại công thức khi thả thẻ
+                };
+
+                // --- TAB 3: MÔ PHỎNG CHART.JS ---
+                const posX = ref(0);
+                const posY = ref(0);
+
+                const distanceValue = computed(() => {
+                    return (parseFloat(posX.value) + parseFloat(posY.value)).toFixed(1);
+                });
+
+                const displacementValue = computed(() => {
+                    const x = parseFloat(posX.value);
+                    const y = parseFloat(posY.value);
+                    return Math.sqrt(x*x + y*y).toFixed(1);
+                });
+
+                const initChart = () => {
+                    const ctx = document.getElementById('oxyChart').getContext('2d');
+                    chartInstance = new Chart(ctx, {
+                        type: 'scatter',
+                        data: {
+                            datasets: [
+                                {
+                                    label: 'Quãng đường (Đường gấp khúc)',
+                                    data: [{x: 0, y: 0}, {x: 0, y: 0}, {x: 0, y: 0}],
+                                    borderColor: '#f97316', // orange-500
+                                    borderWidth: 3,
+                                    borderDash: [5, 5],
+                                    showLine: true,
+                                    pointRadius: 0,
+                                    fill: false,
+                                    order: 2
+                                },
+                                {
+                                    label: 'Độ dịch chuyển (Vectơ)',
+                                    data: [{x: 0, y: 0}, {x: 0, y: 0}],
+                                    borderColor: '#3b82f6', // blue-500
+                                    borderWidth: 4,
+                                    showLine: true,
+                                    pointRadius: 0,
+                                    fill: false,
+                                    order: 3
+                                },
+                                {
+                                    label: 'Vị trí B(x,y)',
+                                    data: [{x: 0, y: 0}],
+                                    backgroundColor: '#1d4ed8', // blue-700
+                                    pointRadius: 8,
+                                    pointBorderColor: 'white',
+                                    pointBorderWidth: 2,
+                                    order: 1
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: false, // Tắt animation để tối ưu thanh trượt
+                            plugins: {
+                                legend: { position: 'top' },
+                                tooltip: { enabled: false }
+                            },
+                            scales: {
+                                x: { title: { display: true, text: 'Hướng Đông (km)', font: {weight: 'bold'} }, min: -1, max: 11, grid: { color: (ctx) => ctx.tick.value === 0 ? '#000' : '#e5e7eb', lineWidth: (ctx) => ctx.tick.value === 0 ? 2 : 1 } },
+                                y: { title: { display: true, text: 'Hướng Bắc (km)', font: {weight: 'bold'} }, min: -1, max: 11, grid: { color: (ctx) => ctx.tick.value === 0 ? '#000' : '#e5e7eb', lineWidth: (ctx) => ctx.tick.value === 0 ? 2 : 1 } }
+                            }
+                        }
+                    });
+                };
+
+                const updateChart = () => {
+                    if (!chartInstance) return;
+                    const x = parseFloat(posX.value);
+                    const y = parseFloat(posY.value);
+                    
+                    // Cập nhật toạ độ cho đường Quãng đường: O(0,0) -> (x,0) -> (x,y)
+                    chartInstance.data.datasets[0].data = [{x: 0, y: 0}, {x: x, y: 0}, {x: x, y: y}];
+                    
+                    // Cập nhật toạ độ cho đường Độ dịch chuyển: O(0,0) -> (x,y)
+                    chartInstance.data.datasets[1].data = [{x: 0, y: 0}, {x: x, y: y}];
+                    
+                    // Cập nhật điểm cuối B
+                    chartInstance.data.datasets[2].data = [{x: x, y: y}];
+                    
+                    // RequestAnimationFrame chống giật lag
+                    requestAnimationFrame(() => {
+                        chartInstance.update('none');
+                    });
+                };
+
+                watch([posX, posY], () => { updateChart(); });
+
+                // --- TAB 4: TRẮC NGHIỆM ---
+                // Chú ý: Các công thức LaTeX phải dùng \\\\ để escape đúng chuẩn chuỗi JS
+                const questions = ref([
+                    {
+                        id: 1,
+                        text: 'Đại lượng nào sau đây là đại lượng <strong>vectơ</strong>?',
+                        options: [
+                            { text: 'A. Quãng đường đi được.', isCorrect: false, feedback: 'Bẫy: Quãng đường là chiều dài quỹ đạo, chỉ có độ lớn nên là đại lượng vô hướng.' },
+                            { text: 'B. Độ dịch chuyển.', isCorrect: true, feedback: 'Đúng: Độ dịch chuyển vừa có độ lớn vừa có hướng, được biểu diễn bằng một mũi tên nối điểm đầu và điểm cuối.' },
+                            { text: 'C. Thời gian chuyển động.', isCorrect: false, feedback: 'Bẫy: Thời gian là đại lượng vô hướng, không có chiều không gian.' },
+                            { text: 'D. Nhiệt độ môi trường.', isCorrect: false, feedback: 'Bẫy: Nhiệt độ chỉ là một con số chỉ mức độ nóng lạnh, không có hướng.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 2,
+                        text: 'Trong trường hợp nào sau đây, độ lớn của độ dịch chuyển <strong>BẰNG</strong> quãng đường đi được ($s = |\\\\vec{d}|$)?',
+                        options: [
+                            { text: 'A. Vật chuyển động trên đường cong bất kì.', isCorrect: false, feedback: 'Bẫy: Quỹ đạo cong thì độ dài đường cong luôn lớn hơn độ dài đoạn thẳng nối 2 đầu.' },
+                            { text: 'B. Vật chuyển động thẳng và không đổi chiều.', isCorrect: true, feedback: 'Đúng: Khi đi thẳng tắp về $1$ hướng, chiều dài quỹ đạo (quãng đường) trùng khít với vectơ độ dịch chuyển.' },
+                            { text: 'C. Vật chuyển động thẳng nhưng có đổi chiều quay lại.', isCorrect: false, feedback: 'Bẫy: Khi quay lại, quãng đường tiếp tục tăng, nhưng độ dịch chuyển bị trừ bớt nên $s > |\\\\vec{d}|$.' },
+                            { text: 'D. Vật chuyển động theo quỹ đạo tròn.', isCorrect: false, feedback: 'Bẫy: Tương tự đường cong, $s$ luôn lớn hơn $d$ ở quỹ đạo khép kín.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 3,
+                        text: 'Một vận động viên bơi một vòng quanh hồ bơi tiêu chuẩn dài $50~m$, sau đó bơi quay lại và chạm tay đúng vào vạch xuất phát ban đầu. Quãng đường $s$ và độ dịch chuyển $d$ của vận động viên là bao nhiêu?',
+                        options: [
+                            { text: 'A. $s = 50~m; d = 50~m$.', isCorrect: false, feedback: 'Bẫy: Bạn chỉ tính một chiều đi mà quên mất chiều về.' },
+                            { text: 'B. $s = 100~m; d = 100~m$.', isCorrect: false, feedback: 'Bẫy: Bạn đã tính đúng quãng đường, nhưng nhầm độ lớn độ dịch chuyển với quãng đường.' },
+                            { text: 'C. $s = 100~m; d = 0~m$.', isCorrect: true, feedback: 'Đúng: Quãng đường là tổng chiều dài 2 lượt bơi $50+50=100~m$. Độ dịch chuyển bằng $0$ vì vị trí điểm cuối trùng hoàn toàn với điểm đầu.' },
+                            { text: 'D. $s = 0~m; d = 0~m$.', isCorrect: false, feedback: 'Bẫy: Quãng đường luôn tăng dần theo thời gian chuyển động, không thể bằng $0$ khi vật đã di chuyển.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 4,
+                        text: 'Một người đi bộ $3~km$ về hướng Đông, sau đó rẽ sang hướng Bắc đi tiếp $4~km$. Quãng đường đi được $s$ và độ lớn độ dịch chuyển $d$ lần lượt là:',
+                        options: [
+                            { text: 'A. $s = 7~km; d = 7~km$.', isCorrect: false, feedback: 'Bẫy: Bạn đã nhầm độ lớn độ dịch chuyển bằng tổng quãng đường đại số.' },
+                            { text: 'B. $s = 7~km; d = 5~km$.', isCorrect: true, feedback: 'Đúng: Quãng đường $s = 3 + 4 = 7~km$. Độ dịch chuyển $d$ là cạnh huyền của tam giác vuông: $d = \\\\sqrt{3^2 + 4^2} = 5~km$.' },
+                            { text: 'C. $s = 5~km; d = 7~km$.', isCorrect: false, feedback: 'Bẫy: Bạn bị ngược vị trí giữa giá trị quãng đường và độ dịch chuyển.' },
+                            { text: 'D. $s = 5~km; d = 5~km$.', isCorrect: false, feedback: 'Bẫy: Bạn đã nhầm quãng đường đi được với độ lớn độ dịch chuyển.' }
+                        ],
+                        selected: null
+                    }
+                ]);
+
+                const selectOption = (qId, optIdx) => {
+                    const q = questions.value.find(q => q.id === qId);
+                    if (q.selected === null) {
+                        q.selected = optIdx;
+                        triggerMathJax(); // Kích hoạt render lại MathJax trong box giải thích
+                    }
+                };
+
+                const getOptionClass = (q, oIndex) => {
+                    if (q.selected === null) return 'bg-white hover:bg-gray-100 border-gray-300';
+                    if (q.selected === oIndex) {
+                        return q.options[oIndex].isCorrect ? 'bg-green-600 text-white border-green-700' : 'bg-red-500 text-white border-red-600';
+                    }
+                    if (q.options[oIndex].isCorrect) return 'bg-green-100 border-green-500 text-green-900 font-bold'; 
+                    return 'bg-gray-100 border-gray-200 opacity-60'; 
+                };
+
+                onMounted(() => {
+                    initChart();
+                    triggerMathJax();
+                });
+
+                return {
+                    tabs, activeTab, changeTab,
+                    sourceList, distanceList, displacementList, dragStart, drop,
+                    toast,
+                    posX, posY, distanceValue, displacementValue,
+                    questions, selectOption, getOptionClass
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
